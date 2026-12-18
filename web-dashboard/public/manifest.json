@@ -1,0 +1,10 @@
+{
+  "name": "Nora Elecciones — Rastreo GPS",
+  "short_name": "Nora GPS",
+  "description": "PWA de seguimiento operativo electoral",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#1E40AF",
+  "orientation": "portrait"
+}

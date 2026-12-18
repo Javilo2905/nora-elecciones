@@ -1,0 +1,14 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand-primary: #1E40AF;
+}
+
+html,
+body {
+  height: 100%;
+  background-color: #0f172a;
+  color: #f8fafc;
+}
