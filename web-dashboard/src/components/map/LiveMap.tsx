@@ -30,9 +30,20 @@ const ROLE_COLORS: Record<string, string> = {
   coordinador: '#f8fafc',
 };
 
-const DEFAULT_LAT = Number(process.env.NEXT_PUBLIC_DEFAULT_MAP_LAT || '-34.6037');
-const DEFAULT_LNG = Number(process.env.NEXT_PUBLIC_DEFAULT_MAP_LNG || '-58.3816');
-const DEFAULT_ZOOM = Number(process.env.NEXT_PUBLIC_DEFAULT_MAP_ZOOM || '12');
+const ENV_LAT = process.env.NEXT_PUBLIC_DEFAULT_MAP_LAT
+  ? Number(process.env.NEXT_PUBLIC_DEFAULT_MAP_LAT)
+  : null;
+const ENV_LNG = process.env.NEXT_PUBLIC_DEFAULT_MAP_LNG
+  ? Number(process.env.NEXT_PUBLIC_DEFAULT_MAP_LNG)
+  : null;
+const ENV_ZOOM = process.env.NEXT_PUBLIC_DEFAULT_MAP_ZOOM
+  ? Number(process.env.NEXT_PUBLIC_DEFAULT_MAP_ZOOM)
+  : null;
+
+// Vista inicial neutra (Argentina) hasta que el GPS real o los actores/escuelas centren el mapa
+const FALLBACK_LAT = ENV_LAT ?? -38.4161;
+const FALLBACK_LNG = ENV_LNG ?? -63.6167;
+const FALLBACK_ZOOM = ENV_ZOOM ?? 4;
 
 export function LiveMap({
   actors,
@@ -44,6 +55,8 @@ export function LiveMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
+  const hasCenteredOnGpsRef = useRef(false);
+  const hasFittedDataRef = useRef(false);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -62,11 +75,29 @@ export function LiveMap({
         },
         layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
       },
-      center: [DEFAULT_LNG, DEFAULT_LAT],
-      zoom: DEFAULT_ZOOM,
+      center: [FALLBACK_LNG, FALLBACK_LAT],
+      zoom: FALLBACK_ZOOM,
     });
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right');
+
+    const geolocate = new maplibregl.GeolocateControl({
+      positionOptions: { enableHighAccuracy: true },
+      trackUserLocation: true,
+      showAccuracyCircle: true,
+    });
+    map.addControl(geolocate, 'top-right');
+
+    geolocate.on('geolocate', () => {
+      hasCenteredOnGpsRef.current = true;
+    });
+
+    map.on('load', () => {
+      if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+        geolocate.trigger();
+      }
+    });
+
     mapRef.current = map;
 
     return () => {
@@ -124,6 +155,23 @@ export function LiveMap({
         )
         .addTo(map);
       markersRef.current.push(marker);
+    }
+
+    // Si hay actores o escuelas y todavía no se centró por GPS, ajustar encuadre a los datos reales
+    if (!hasCenteredOnGpsRef.current && !hasFittedDataRef.current) {
+      const points: [number, number][] = [
+        ...schools.map((s): [number, number] => [s.lng, s.lat]),
+        ...actors.map((a): [number, number] => [a.lng, a.lat]),
+      ];
+      if (points.length === 1) {
+        map.flyTo({ center: points[0], zoom: 14 });
+        hasFittedDataRef.current = true;
+      } else if (points.length > 1) {
+        const bounds = new maplibregl.LngLatBounds(points[0], points[0]);
+        for (const pt of points.slice(1)) bounds.extend(pt);
+        map.fitBounds(bounds, { padding: 60, maxZoom: 15 });
+        hasFittedDataRef.current = true;
+      }
     }
   }, [actors, schools]);
 
